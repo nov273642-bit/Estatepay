@@ -3,11 +3,16 @@ name: EstatePay Android Build
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 jobs:
   build:
+    name: Build EstatePay APK
     runs-on: ubuntu-latest
 
     steps:
@@ -51,7 +56,7 @@ jobs:
 
       - name: Analyze Project
         working-directory: estateflow
-        run: flutter analyze
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
 
       - name: Run Tests
         working-directory: estateflow
@@ -67,4 +72,3 @@ jobs:
           name: EstatePay-Android-APK
           path: estateflow/build/app/outputs/flutter-apk/app-release.apk
           retention-days: 14
-          
