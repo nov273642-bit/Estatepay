@@ -15,7 +15,7 @@ jobs:
   build:
     name: Build EstatePay APK
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
 
     steps:
       - name: Checkout Repository
@@ -39,6 +39,13 @@ jobs:
       - name: Setup Gradle Cache
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Install Android SDK 36
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-36" \
+            "build-tools;36.0.0"
+
       - name: Generate Android Platform
         run: |
           mkdir -p /tmp/estatepay
@@ -49,40 +56,6 @@ jobs:
             /tmp/estatepay
           cp -a /tmp/estatepay/android estateflow/
 
-      - name: Enable Android Core Library Desugaring
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-
-          p = Path("estateflow/android/app/build.gradle.kts")
-          s = p.read_text()
-
-          if "isCoreLibraryDesugaringEnabled" not in s:
-              s, n = re.subn(
-                  r'(compileOptions\s*\{)',
-                  r'\1\n        isCoreLibraryDesugaringEnabled = true',
-                  s,
-                  count=1
-              )
-              if n == 0:
-                  raise SystemExit("compileOptions block not found")
-
-          if "coreLibraryDesugaring(" not in s:
-              if re.search(r'\ndependencies\s*\{', s):
-                  s = re.sub(
-                      r'(\ndependencies\s*\{)',
-                      r'\1\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")',
-                      s,
-                      count=1
-                  )
-              else:
-                  s += '\n\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
-
-          p.write_text(s)
-          print("Core library desugaring enabled")
-          PY
-          
       - name: Configure Maven Mirror
         run: |
           python3 - <<'PY'
@@ -96,13 +69,58 @@ jobs:
           if mirror not in s:
               s = s.replace(
                   "        mavenCentral()",
-                  "        " + mirror + "\n        mavenCentral()"
+                  "        " + mirror + "\n        mavenCentral()",
+                  1
               )
 
           p.write_text(s)
+          PY
 
-          if mirror not in s:
-              raise SystemExit("Maven mirror configuration failed")
+      - name: Configure Android Build
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          p = Path("estateflow/android/app/build.gradle.kts")
+          s = p.read_text()
+
+          # Use Android API 36
+          s, n = re.subn(
+              r'(^\s*compileSdk\s*=\s*).+$',
+              r'\g<1>36',
+              s,
+              count=1,
+              flags=re.M
+          )
+          if n == 0:
+              raise SystemExit("Could not find compileSdk setting")
+
+          # Enable core library desugaring
+          if "isCoreLibraryDesugaringEnabled" not in s:
+              s, n = re.subn(
+                  r'(compileOptions\s*\{)',
+                  r'\1\n        isCoreLibraryDesugaringEnabled = true',
+                  s,
+                  count=1
+              )
+              if n == 0:
+                  raise SystemExit("compileOptions block not found")
+
+          # Add desugaring dependency
+          if "coreLibraryDesugaring(" not in s:
+              if re.search(r'\ndependencies\s*\{', s):
+                  s = re.sub(
+                      r'(\ndependencies\s*\{)',
+                      r'\1\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")',
+                      s,
+                      count=1
+                  )
+              else:
+                  s += '\n\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
+
+          p.write_text(s)
+          print("Android API 36 and desugaring configured")
           PY
 
       - name: Verify Project Files
@@ -110,6 +128,8 @@ jobs:
           test -f estateflow/pubspec.yaml
           test -f estateflow/lib/core/money.dart
           grep -q "go_router:" estateflow/pubspec.yaml
+          grep -q "compileSdk = 36" estateflow/android/app/build.gradle.kts
+          grep -q "isCoreLibraryDesugaringEnabled = true" estateflow/android/app/build.gradle.kts
 
       - name: Install Dependencies
         working-directory: estateflow
