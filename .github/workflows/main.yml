@@ -30,8 +30,20 @@ jobs:
           cache: true
 
       - name: Generate Android Platform
-        working-directory: estateflow
-        run: flutter create --platforms=android --org com.estateflow .
+        run: |
+          mkdir -p /tmp/estatepay
+          flutter create \
+            --platforms=android \
+            --org com.estateflow \
+            --project-name estateflow \
+            /tmp/estatepay
+          cp -a /tmp/estatepay/android estateflow/
+
+      - name: Verify Project Files
+        run: |
+          test -f estateflow/pubspec.yaml
+          test -f estateflow/lib/core/money.dart
+          grep -q "go_router:" estateflow/pubspec.yaml
 
       - name: Install Dependencies
         working-directory: estateflow
