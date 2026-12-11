@@ -18,33 +18,29 @@ jobs:
     timeout-minutes: 60
 
     steps:
-      # 1. Checkout repository
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      # 2. Extract Flutter source
       - name: Extract Flutter Project
-        run: unzip -o EstatePay.zip -d .
+        run: |
+          unzip -o EstatePay.zip -d .
+          test -f estateflow/pubspec.yaml
 
-      # 3. Setup Java
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      # 4. Setup Flutter
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
 
-      # 5. Setup Gradle cache
       - name: Setup Gradle Cache
         uses: gradle/actions/setup-gradle@v4
 
-      # 6. Install Android SDK 36
       - name: Install Android SDK 36
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
@@ -52,20 +48,18 @@ jobs:
             "platforms;android-36" \
             "build-tools;36.0.0"
 
-      # 7. Generate Android project
-      - name: Generate Android Platform
+      - name: Generate Fresh Android Project
         run: |
-          mkdir -p /tmp/estatepay
           flutter create \
             --platforms=android \
             --org com.estateflow \
             --project-name estateflow \
             /tmp/estatepay
 
-          cp -a /tmp/estatepay/android estateflow/
+          rm -rf estateflow/android
+          cp -a /tmp/estatepay/android estateflow/android
 
-      # 8. Configure Android API and desugaring
-      - name: Configure Android Build
+      - name: Configure Android API 36
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -74,19 +68,16 @@ jobs:
           p = Path("estateflow/android/app/build.gradle.kts")
           s = p.read_text()
 
-          # Force compileSdk to 36
-          pattern = r'(?m)^(\s*)compileSdk\s*=.*$'
           s, count = re.subn(
-              pattern,
-              r'\g<1>compileSdk = 36',
+              r'(?m)^(\s*compileSdk)\s*=.*$',
+              r'\1 = 36',
               s,
               count=1
           )
 
           if count != 1:
-              raise SystemExit("ERROR: Could not update compileSdk")
+              raise SystemExit("ERROR: compileSdk setting not found")
 
-          # Enable core library desugaring
           if "isCoreLibraryDesugaringEnabled" not in s:
               s, count = re.subn(
                   r'compileOptions\s*\{',
@@ -95,11 +86,9 @@ jobs:
                   s,
                   count=1
               )
-
               if count != 1:
                   raise SystemExit("ERROR: compileOptions not found")
 
-          # Add desugaring dependency
           if "coreLibraryDesugaring(" not in s:
               match = re.search(r'(?m)^dependencies\s*\{', s)
 
@@ -121,54 +110,43 @@ jobs:
 
           p.write_text(s)
           print("Android API 36 configured")
-          print("Core library desugaring enabled")
+          print("Desugaring enabled")
           PY
 
-      # 9. Verify Android configuration
       - name: Verify Android Configuration
         working-directory: estateflow
         run: |
-          echo "Checking compileSdk..."
           grep -n "compileSdk = 36" android/app/build.gradle.kts
-
-          echo "Checking desugaring..."
           grep -n "isCoreLibraryDesugaringEnabled" android/app/build.gradle.kts
           grep -n "coreLibraryDesugaring" android/app/build.gradle.kts
 
-      # 10. Verify source files
       - name: Verify Project Files
         run: |
           test -f estateflow/pubspec.yaml
           test -f estateflow/lib/core/money.dart
           grep -q "go_router:" estateflow/pubspec.yaml
 
-      # 11. Install dependencies
       - name: Install Dependencies
         working-directory: estateflow
         run: flutter pub get
 
-      # 12. Analyze Flutter project
       - name: Analyze Project
         working-directory: estateflow
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
 
-      # 13. Run tests
       - name: Run Tests
         working-directory: estateflow
         run: flutter test
 
-      # 14. Build release APK
       - name: Build Release APK
         working-directory: estateflow
         run: flutter build apk --release
 
-      # 15. Verify APK
       - name: Verify APK
         run: |
           test -f estateflow/build/app/outputs/flutter-apk/app-release.apk
           ls -lh estateflow/build/app/outputs/flutter-apk/app-release.apk
 
-      # 16. Upload APK
       - name: Upload EstatePay APK
         uses: actions/upload-artifact@v4
         with:
