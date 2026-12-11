@@ -1,4 +1,3 @@
-
 name: EstatePay Android Build
 
 on:
@@ -82,7 +81,7 @@ jobs:
               s, count = re.subn(
                   r'compileOptions\s*\{',
                   'compileOptions {\n'
-                  '        isCoreLibraryDesugaringEnabled = true',
+                  ' isCoreLibraryDesugaringEnabled = true',
                   s,
                   count=1
               )
@@ -96,14 +95,14 @@ jobs:
                   pos = match.end()
                   s = (
                       s[:pos]
-                      + '\n    coreLibraryDesugaring('
+                      + '\n coreLibraryDesugaring('
                       + '"com.android.tools:desugar_jdk_libs:2.1.4")'
                       + s[pos:]
                   )
               else:
                   s += (
                       '\n\ndependencies {\n'
-                      '    coreLibraryDesugaring('
+                      ' coreLibraryDesugaring('
                       '"com.android.tools:desugar_jdk_libs:2.1.4")\n'
                       '}\n'
                   )
@@ -112,6 +111,19 @@ jobs:
           print("Android API 36 configured")
           print("Desugaring enabled")
           PY
+
+      - name: Force compileSdk 36 for all plugins
+        run: |
+          mkdir -p ~/.gradle
+          cat > ~/.gradle/init.gradle <<'EOF'
+          allprojects {
+              afterEvaluate { p ->
+                  if (p.plugins.hasPlugin('com.android.library')) {
+                      p.android.compileSdkVersion(36)
+                  }
+              }
+          }
+          EOF
 
       - name: Verify Android Configuration
         working-directory: estateflow
