@@ -3,11 +3,9 @@ name: EstatePay Android Build
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
   pull_request:
-    branches:
-      - main
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -51,6 +49,28 @@ jobs:
             /tmp/estatepay
           cp -a /tmp/estatepay/android estateflow/
 
+      - name: Configure Maven Mirror
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          p = Path("estateflow/android/settings.gradle.kts")
+          s = p.read_text()
+
+          mirror = 'maven { url = uri("https://maven-central-asia.storage-download.googleapis.com/maven2/") }'
+
+          if mirror not in s:
+              s = s.replace(
+                  "        mavenCentral()",
+                  "        " + mirror + "\n        mavenCentral()"
+              )
+
+          p.write_text(s)
+
+          if mirror not in s:
+              raise SystemExit("Maven mirror configuration failed")
+          PY
+
       - name: Verify Project Files
         run: |
           test -f estateflow/pubspec.yaml
@@ -71,23 +91,7 @@ jobs:
 
       - name: Build Release APK
         working-directory: estateflow
-        run: |
-          for attempt in 1 2 3; do
-            echo "Build attempt $attempt of 3"
-
-            if flutter build apk --release; then
-              echo "APK build successful"
-              exit 0
-            fi
-
-            if [ "$attempt" -lt 3 ]; then
-              echo "Build failed. Waiting before retry..."
-              sleep $((attempt * 60))
-            fi
-          done
-
-          echo "All build attempts failed"
-          exit 1
+        run: flutter build apk --release
 
       - name: Verify APK
         run: |
