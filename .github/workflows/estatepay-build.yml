@@ -1,1 +1,70 @@
+name: Build EstatePay APK
 
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Extract Flutter Project
+        run: |
+          rm -rf project
+          mkdir project
+          unzip -q -o EstatePay.zip -d project
+          # find the folder that contains pubspec.yaml, wherever it is
+          PUBSPEC=$(find project -name pubspec.yaml -not -path '*/.*' | head -1)
+          if [ -z "$PUBSPEC" ]; then echo "pubspec.yaml not found in zip"; exit 1; fi
+          echo "PROJECT_DIR=$(dirname "$PUBSPEC")" >> "$GITHUB_ENV"
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate Android Platform
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: flutter create . --platforms=android --project-name estateflow --org com.estateflow
+
+      - name: Configure Android (biometrics)
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          # permission for fingerprint / face unlock
+          sed -i 's#<application#<uses-permission android:name="android.permission.USE_BIOMETRIC"/>\n    <application#' android/app/src/main/AndroidManifest.xml
+          # local_auth needs FlutterFragmentActivity
+          MAIN=$(find android/app/src/main -name 'MainActivity.*' | head -1)
+          sed -i 's/FlutterActivity/FlutterFragmentActivity/g' "$MAIN"
+
+      - name: Install Dependencies
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: flutter pub get
+
+      - name: Analyze Project
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: flutter analyze --no-fatal-infos
+
+      - name: Run Tests
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: flutter test
+
+      - name: Build Release APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: flutter build apk --release
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: estateflow-apk
+          path: ${{ env.PROJECT_DIR }}/build/app/outputs/flutter-apk/app-release.apk
