@@ -1,0 +1,58 @@
+
+name: EstatePay Android Build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Extract Flutter Project
+        run: unzip -o EstatePay.zip -d .
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate Android Platform
+        working-directory: estateflow
+        run: flutter create --platforms=android --org com.estateflow .
+
+      - name: Install Dependencies
+        working-directory: estateflow
+        run: flutter pub get
+
+      - name: Analyze Project
+        working-directory: estateflow
+        run: flutter analyze
+
+      - name: Run Tests
+        working-directory: estateflow
+        run: flutter test
+
+      - name: Build Release APK
+        working-directory: estateflow
+        run: flutter build apk --release
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: EstatePay-Android-APK
+          path: estateflow/build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 14
+          
