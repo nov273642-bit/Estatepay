@@ -49,6 +49,40 @@ jobs:
             /tmp/estatepay
           cp -a /tmp/estatepay/android estateflow/
 
+      - name: Enable Android Core Library Desugaring
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          p = Path("estateflow/android/app/build.gradle.kts")
+          s = p.read_text()
+
+          if "isCoreLibraryDesugaringEnabled" not in s:
+              s, n = re.subn(
+                  r'(compileOptions\s*\{)',
+                  r'\1\n        isCoreLibraryDesugaringEnabled = true',
+                  s,
+                  count=1
+              )
+              if n == 0:
+                  raise SystemExit("compileOptions block not found")
+
+          if "coreLibraryDesugaring(" not in s:
+              if re.search(r'\ndependencies\s*\{', s):
+                  s = re.sub(
+                      r'(\ndependencies\s*\{)',
+                      r'\1\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")',
+                      s,
+                      count=1
+                  )
+              else:
+                  s += '\n\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
+
+          p.write_text(s)
+          print("Core library desugaring enabled")
+          PY
+          
       - name: Configure Maven Mirror
         run: |
           python3 - <<'PY'
