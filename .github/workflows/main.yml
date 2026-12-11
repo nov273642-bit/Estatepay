@@ -10,10 +10,14 @@ on:
       - main
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     name: Build EstatePay APK
     runs-on: ubuntu-latest
+    timeout-minutes: 45
 
     steps:
       - name: Checkout Repository
@@ -33,6 +37,9 @@ jobs:
         with:
           channel: stable
           cache: true
+
+      - name: Setup Gradle Cache
+        uses: gradle/actions/setup-gradle@v4
 
       - name: Generate Android Platform
         run: |
@@ -64,9 +71,30 @@ jobs:
 
       - name: Build Release APK
         working-directory: estateflow
-        run: flutter build apk --release
+        run: |
+          for attempt in 1 2 3; do
+            echo "Build attempt $attempt of 3"
 
-      - name: Upload APK
+            if flutter build apk --release; then
+              echo "APK build successful"
+              exit 0
+            fi
+
+            if [ "$attempt" -lt 3 ]; then
+              echo "Build failed. Waiting before retry..."
+              sleep $((attempt * 60))
+            fi
+          done
+
+          echo "All build attempts failed"
+          exit 1
+
+      - name: Verify APK
+        run: |
+          test -f estateflow/build/app/outputs/flutter-apk/app-release.apk
+          ls -lh estateflow/build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Upload EstatePay APK
         uses: actions/upload-artifact@v4
         with:
           name: EstatePay-Android-APK
